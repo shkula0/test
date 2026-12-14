@@ -197,7 +197,8 @@ export function recentWorkoutsHtml(workouts, { addable = false } = {}) {
   if (!workouts.length) return html`<p class="muted small">Brak treningów w tym i poprzednim tygodniu.</p>`;
   return html`${workouts.map((w) => html`
     <div class="recent-wk">
-      <p class="recent-head"><strong>${formatDate(w.date)}</strong> · ${w.title}</p>
+      <p class="recent-head row gap"><span class="grow"><strong>${formatDate(w.date)}</strong> · ${w.title}</span>
+        ${addable ? html`<button type="button" class="btn btn-small btn-outline" data-repeat-workout="${w.id}">${icons.copy} Powtórz cały</button>` : ''}</p>
       <ul class="recent-list">${w.exercises.map((ex) => html`<li>
         <span class="grow">${ex.label ? html`<span class="muted">${ex.label}</span> ` : ''}<strong>${ex.name}</strong>
           ${ex.sets.length ? html`<br><span class="small">${setsLine(ex.sets)}</span>` : ''}
@@ -214,7 +215,7 @@ export function recentWorkoutsHtml(workouts, { addable = false } = {}) {
 
 export const FREE_WORKOUT = 'Trening dowolny';
 
-export async function viewWorkoutEditor(ctx, { workoutId, planId, day, clientId }) {
+export async function viewWorkoutEditor(ctx, { workoutId, planId, day, clientId, repeatId }) {
   const { me } = ctx;
   const existing = workoutId ? await api.getWorkout(workoutId) : null;
   if (workoutId && !existing) return ctx.viewNotFound();
@@ -271,10 +272,40 @@ export async function viewWorkoutEditor(ctx, { workoutId, planId, day, clientId 
   const planByName = new Map(dayExercises.map(({ ex }) => [normalize(ex.name), ex]));
 
   const blankSet = () => ({ weight: '', reps: '', time: '', distance: '', done: false });
+  // Ćwiczenia z zapisanego treningu (do „Powtórz”): ta sama kolejność, superserie i bloki, ta sama liczba serii,
+  // pola puste – na szaro podpowiedzi z tamtego treningu.
+  const itemsFromWorkout = (workoutId) => {
+    const byPosition = new Map();
+    for (const set of allSets.filter((x) => x.workout_id === workoutId).sort((a, b) => a.position - b.position || a.set_number - b.set_number)) {
+      if (!byPosition.has(set.position)) {
+        const sticky = stickyNote(set.exercise_name)?.note ?? '';
+        byPosition.set(set.position, {
+          name: set.exercise_name, exercise_id: set.exercise_id, label: set.label, joined: false, note: sticky, carriedNote: sticky,
+          sets: [], block: null, blockResult: '',
+        });
+      }
+      const item = byPosition.get(set.position);
+      if (set.block?.type) item.block = set.block;
+      if (set.weight != null || set.reps != null || set.duration_s != null || set.distance_m != null || set.done) item.sets.push(blankSet());
+    }
+    const list = [...byPosition.values()];
+    list.forEach((item, i) => {
+      if (!item.sets.length) item.sets.push(blankSet());
+      item.joined = i > 0 && /\d$/.test(item.label) && !item.label.endsWith('1') && item.label[0] === list[i - 1].label[0];
+      if (item.joined) item.block = null;
+    });
+    return list;
+  };
+  const repeatTitle = repeatId ? allSets.find((x) => x.workout_id === repeatId)?.day ?? '' : '';
+
   let items;
   const draftModes = draft?.items.map((item) => ({ timeMode: item.timeMode, runMode: item.runMode }));
   if (draft) {
     items = draft.items;
+    if (repeatId) toast('Masz rozpoczęty trening – dokończ go albo odrzuć, zanim powtórzysz inny', 'error');
+  } else if (repeatId && free) {
+    items = itemsFromWorkout(repeatId);
+    if (repeatTitle) workout.day = repeatTitle;
   } else if (existing) {
     const byPosition = new Map();
     for (const set of existing.sets) {
@@ -720,6 +751,20 @@ export async function viewWorkoutEditor(ctx, { workoutId, planId, day, clientId 
   $('#wk-add').addEventListener('click', addExercise);
   // „+” w podglądzie ostatnich treningów dodaje to samo ćwiczenie do bieżącego treningu.
   $('#wk-recent').addEventListener('click', (event) => {
+    const repeat = event.target.closest('[data-repeat-workout]');
+    if (repeat) {
+      // Cały trening z podglądu: dokładamy jego ćwiczenia (z superseriami i blokami) na koniec.
+      const added = itemsFromWorkout(repeat.dataset.repeatWorkout);
+      added.forEach(prepare);
+      items.push(...added);
+      assignBlocks();
+      const title = allSets.find((x) => x.workout_id === repeat.dataset.repeatWorkout)?.day;
+      if (free && title && ['', FREE_WORKOUT].includes($('#wk-title').value.trim())) $('#wk-title').value = title;
+      drawAndSave();
+      $('#wk-recent').open = false;
+      toast(`Dodano ${added.length} ${plural(added.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}`, 'success');
+      return;
+    }
     const button = event.target.closest('[data-copy-exercise]');
     if (!button) return;
     $('#wk-add-name').value = button.dataset.copyExercise;
@@ -883,7 +928,9 @@ export async function viewWorkout(ctx, id) {
         <button class="btn btn-outline danger" id="delete-workout">${icons.trash} Usuń</button>
       </div>
       ${workout.plan_id ? html`<a class="btn btn-outline btn-block" href="#/workout/new?plan=${workout.plan_id}&day=${encodeURIComponent(workout.day)}">${icons.play} Powtórz ten trening</a>` : ''}
-      ${!workout.plan_id && !workout.plan_name ? html`<a class="btn btn-outline btn-block" href="#/workout/new?client=${workout.client_id}">${icons.plus} Nowy ${FREE_WORKOUT.toLowerCase()}</a>` : ''}`,
+      ${!workout.plan_id && !workout.plan_name ? html`
+        <a class="btn btn-outline btn-block" href="#/workout/new?client=${workout.client_id}&repeat=${workout.id}">${icons.copy} Powtórz ten trening</a>
+        <a class="btn btn-ghost btn-block" href="#/workout/new?client=${workout.client_id}">${icons.plus} Nowy ${FREE_WORKOUT.toLowerCase()}</a>` : ''}`,
   });
 
   $('#delete-workout').addEventListener('click', async () => {

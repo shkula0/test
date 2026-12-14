@@ -67,7 +67,7 @@ const STATE_TEXT = {
 export async function pushSettingsCard(role) {
   const state = await pushState();
   const what = role === 'coach'
-    ? 'np. gdy podopieczny zapisze trening albo zrobi rutynę.'
+    ? 'np. gdy podopieczny zapisze trening.'
     : 'np. o nowym planie, ostatnim treningu w karnecie i wiadomościach od trenera.';
   return html`<section class="card push-card" data-push-state="${state}">
     <h2>${icons.bell} Powiadomienia</h2>

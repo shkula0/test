@@ -110,7 +110,10 @@ async function router() {
     if (section === 'routine' && id && action === 'edit' && isCoach) return viewRoutineEditor(ctx, id);
     if (section === 'routine' && id) return viewRoutine(ctx, id);
     if (section === 'workout' && id === 'new') {
-      return viewWorkoutEditor(ctx, { planId: params.get('plan'), day: params.get('day') ?? '', clientId: isCoach ? params.get('client') : me.id });
+      return viewWorkoutEditor(ctx, {
+        planId: params.get('plan'), day: params.get('day') ?? '', clientId: isCoach ? params.get('client') : me.id,
+        repeatId: params.get('repeat'),
+      });
     }
     if (section === 'workout' && id && action === 'edit') return viewWorkoutEditor(ctx, { workoutId: id });
     if (section === 'workout' && id) return viewWorkout(ctx, id);
@@ -159,9 +162,8 @@ function renderShell({ title, back, body, nav }) {
 function navBar(active) {
   const items = me.role === 'coach'
     ? [['clients', '/', 'Podopieczni', icons.users], ['library', '/exercises', 'Ćwiczenia', icons.logo],
-      ['routines', '/routines', 'Rutyny', icons.play], ['recipes', '/recipes', 'Przepisy', icons.recipe],
-      ['passes', '/passes', 'Karnety', icons.ticket], ['account', '/account', 'Konto', icons.user]]
-    : [['plans', '/', 'Plany', icons.list], ['routines', '/routines', 'Rutyny', icons.play], ['recipes', '/recipes', 'Przepisy', icons.recipe],
+      ['recipes', '/recipes', 'Przepisy', icons.recipe], ['passes', '/passes', 'Karnety', icons.ticket], ['account', '/account', 'Konto', icons.user]]
+    : [['plans', '/', 'Plany', icons.list], ['recipes', '/recipes', 'Przepisy', icons.recipe],
       ['progress', '/progress', 'Postępy', icons.chart], ['account', '/account', 'Konto', icons.user]];
   return html`<nav class="tabbar">
     ${items.map(([key, href, label, icon]) => html`

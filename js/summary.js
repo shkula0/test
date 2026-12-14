@@ -219,7 +219,7 @@ export function summarySection(summary, { today = todayIso() } = {}) {
       <section class="card stat-card">
         <span class="stat-title">🔥 Seria</span>
         <span class="stat-big">${streak} ${plural(streak, 'tydzień', 'tygodnie', 'tygodni')}</span>
-        <span class="stat-sub">z rzędu z co najmniej 1 treningiem lub rutyną</span>
+        <span class="stat-sub">z rzędu z co najmniej 1 treningiem</span>
       </section>
     </div>`;
 }
